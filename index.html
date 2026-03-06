@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CryptoWatch — Monitor de Criptomoedas</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #04080c;
+    --surface: #080f18;
+    --surface2: #0d1a26;
+    --border: #142030;
+    --accent: #f0b429;
+    --accent2: #00e5a0;
+    --red: #ff3b5c;
+    --green: #00e5a0;
+    --blue: #0088ff;
+    --text: #a0bcd0;
+    --muted: #2a4a60;
+    --font: 'IBM Plex Mono', monospace;
+    --font-display: 'Bebas Neue', cursive;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* BG EFFECT */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background: radial-gradient(ellipse at 20% 50%, rgba(240,180,41,0.04) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(0,229,160,0.03) 0%, transparent 50%);
+    pointer-events:none; z-index:0;
+  }
+
+  /* HEADER */
+  header {
+    position:relative; z-index:100;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(4,8,12,0.98);
+  }
+  .logo {
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 3px;
+    color: #fff;
+  }
+  .logo span { color: var(--accent); }
+
+  .market-pills { display:flex; gap:12px; }
+  .mpill {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 6px 14px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-align: center;
+  }
+  .mpill-val { font-size: 15px; color: #fff; display:block; }
+  .mpill-val.up { color: var(--green); }
+  .mpill-val.down { color: var(--red); }
+  .mpill-label { color: var(--muted); font-size: 9px; letter-spacing: 2px; }
+
+  .header-right { display:flex; align-items:center; gap:16px; }
+  .live-badge {
+    display:flex; align-items:center; gap:6px;
+    font-size:10px; letter-spacing:2px; color: var(--accent);
+    border: 1px solid rgba(240,180,41,0.3);
+    border-radius:3px; padding:4px 10px;
+  }
+  .live-dot { width:6px; height:6px; border-radius:50%; background:var(--accent); animation:pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .clock { font-size:14px; color:var(--accent); }
+
+  /* TICKER */
+  .ticker {
+    background: rgba(240,180,41,0.04);
+    border-bottom: 1px solid var(--border);
+    padding: 7px 0; overflow:hidden;
+    position:relative; z-index:50;
+  }
+  .ticker-inner { display:flex; gap:60px; animation:tick 35s linear infinite; white-space:nowrap; }
+  @keyframes tick { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  .tick-item { display:inline-flex; align-items:center; gap:8px; font-size:11px; }
+  .tick-name { color:#fff; font-weight:500; }
+  .tick-price { color:var(--accent); }
+  .tick-change.up { color:var(--green); }
+  .tick-change.down { color:var(--red); }
+
+  /* MAIN */
+  .main { position:relative; z-index:10; padding:20px 28px; }
+
+  /* TOP CARDS */
+  .top-cards {
+    display:grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap:10px;
+    margin-bottom:20px;
+  }
+
+  .coin-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius:4px;
+    padding:14px;
+    cursor:pointer;
+    transition: all 0.2s;
+    position:relative;
+    overflow:hidden;
+  }
+  .coin-card:hover { border-color: var(--accent); transform:translateY(-2px); }
+  .coin-card.selected { border-color: var(--accent2); background: rgba(0,229,160,0.04); }
+  .coin-card::after {
+    content:'';
+    position:absolute; bottom:0; left:0; right:0; height:2px;
+    background: var(--accent); opacity:0;
+    transition:opacity 0.2s;
+  }
+  .coin-card:hover::after, .coin-card.selected::after { opacity:1; }
+  .coin-card.selected::after { background:var(--accent2); }
+
+  .cc-top { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .cc-icon { width:28px; height:28px; border-radius:50%; object-fit:cover; }
+  .cc-symbol { font-size:13px; color:#fff; font-weight:700; letter-spacing:1px; }
+  .cc-name { font-size:9px; color:var(--muted); letter-spacing:1px; }
+  .cc-price { font-size:18px; color:#fff; font-weight:700; margin-bottom:4px; }
+  .cc-change {
+    font-size:12px; font-weight:700;
+    display:inline-flex; align-items:center; gap:3px;
+  }
+  .cc-change.up { color:var(--green); }
+  .cc-change.down { color:var(--red); }
+  .cc-mcap { font-size:9px; color:var(--muted); margin-top:3px; }
+
+  /* MIDDLE LAYOUT */
+  .mid-layout {
+    display:grid;
+    grid-template-columns: 1fr 380px;
+    gap:16px;
+    margin-bottom:20px;
+  }
+
+  /* CHART AREA */
+  .chart-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius:4px;
+    padding:16px;
+  }
+  .chart-header {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:14px;
+  }
+  .chart-title {
+    font-family: var(--font-display);
+    font-size:20px; letter-spacing:2px; color:#fff;
+  }
+  .chart-title span { color:var(--accent); }
+  .chart-controls { display:flex; gap:6px; }
+  .chart-btn {
+    background:var(--surface2); border:1px solid var(--border);
+    border-radius:3px; padding:4px 10px;
+    font-size:10px; color:var(--muted); cursor:pointer;
+    font-family:var(--font); letter-spacing:1px; transition:all 0.15s;
+  }
+  .chart-btn:hover, .chart-btn.active { background:var(--accent); color:#000; border-color:var(--accent); }
+  .chart-wrap { position:relative; height:200px; }
+
+  /* ORDER BOOK STYLE — TOP MOVERS */
+  .movers-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius:4px;
+    padding:16px;
+  }
+  .section-title {
+    font-size:10px; letter-spacing:3px; color:var(--muted);
+    text-transform:uppercase; margin-bottom:12px;
+    padding-bottom:8px; border-bottom:1px solid var(--border);
+    display:flex; justify-content:space-between; align-items:center;
+  }
+
+  .mover-item {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 0; border-bottom:1px solid rgba(20,32,48,0.8);
+    cursor:pointer; transition:all 0.15s;
+  }
+  .mover-item:hover { padding-left:4px; }
+  .mover-left { display:flex; align-items:center; gap:8px; }
+  .mover-icon { width:22px; height:22px; border-radius:50%; }
+  .mover-sym { font-size:13px; color:#fff; font-weight:700; }
+  .mover-name { font-size:10px; color:var(--muted); }
+  .mover-right { text-align:right; }
+  .mover-price { font-size:13px; color:#fff; }
+  .mover-change { font-size:12px; font-weight:700; }
+  .mover-change.up { color:var(--green); }
+  .mover-change.down { color:var(--red); }
+
+  /* BOTTOM TABLE */
+  .table-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius:4px;
+    overflow:hidden;
+  }
+  .table-header {
+    padding:12px 16px;
+    border-bottom:1px solid var(--border);
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  table { width:100%; border-collapse:collapse; }
+  th {
+    padding:10px 16px; text-align:left;
+    font-size:9px; letter-spacing:2px; color:var(--muted);
+    text-transform:uppercase; border-bottom:1px solid var(--border);
+    background:var(--surface2);
+  }
+  th:not(:first-child) { text-align:right; }
+  td {
+    padding:10px 16px; font-size:12px;
+    border-bottom:1px solid rgba(20,32,48,0.6);
+    transition:background 0.15s;
+  }
+  td:not(:first-child) { text-align:right; }
+  tr:hover td { background:rgba(240,180,41,0.03); }
+  tr:last-child td { border-bottom:none; }
+  .td-coin { display:flex; align-items:center; gap:8px; }
+  .td-icon { width:20px; height:20px; border-radius:50%; }
+  .td-sym { color:#fff; font-weight:700; }
+  .td-name { font-size:10px; color:var(--muted); }
+  .td-rank { color:var(--muted); font-size:11px; }
+  .up { color:var(--green); }
+  .down { color:var(--red); }
+
+  /* FOOTER */
+  footer {
+    position:relative; z-index:10;
+    border-top:1px solid var(--border);
+    padding:8px 28px;
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:10px; color:var(--muted);
+    background:rgba(4,8,12,0.98);
+  }
+  .f-item { display:flex; align-items:center; gap:5px; }
+  .fdot { width:5px; height:5px; border-radius:50%; }
+  .fdot.green { background:var(--green); animation:pulse 2s infinite; }
+  .creator { color:var(--accent); font-weight:700; letter-spacing:2px; }
+
+  /* LOADING */
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+    background-size:200% 100%;
+    animation:shimmer 1.5s infinite;
+    border-radius:3px;
+  }
+  @keyframes shimmer { 0%{background-position:200%} 100%{background-position:-200%} }
+
+  ::-webkit-scrollbar { width:3px; }
+  ::-webkit-scrollbar-track { background:var(--bg); }
+  ::-webkit-scrollbar-thumb { background:var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Crypto<span>Watch</span></div>
+  <div class="market-pills">
+    <div class="mpill">
+      <span class="mpill-val" id="mkt-cap">--</span>
+      <span class="mpill-label">MARKET CAP</span>
+    </div>
+    <div class="mpill">
+      <span class="mpill-val" id="mkt-vol">--</span>
+      <span class="mpill-label">VOLUME 24H</span>
+    </div>
+    <div class="mpill">
+      <span class="mpill-val" id="btc-dom">--</span>
+      <span class="mpill-label">BTC DOM.</span>
+    </div>
+    <div class="mpill">
+      <span class="mpill-val" id="mkt-change" class="up">--</span>
+      <span class="mpill-label">MERCADO 24H</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div>TEMPO REAL</div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- TICKER -->
+<div class="ticker">
+  <div class="ticker-inner" id="ticker"></div>
+</div>
+
+<div class="main">
+
+  <!-- TOP COIN CARDS -->
+  <div class="top-cards" id="top-cards">
+    <!-- populated by JS -->
+  </div>
+
+  <!-- MID -->
+  <div class="mid-layout">
+
+    <!-- CHART -->
+    <div class="chart-box">
+      <div class="chart-header">
+        <div class="chart-title">
+          <span id="chart-coin-name">BITCOIN</span> <span id="chart-coin-price" style="font-size:16px;color:var(--text)"></span>
+        </div>
+        <div class="chart-controls">
+          <button class="chart-btn active" onclick="setRange('1', this)">1D</button>
+          <button class="chart-btn" onclick="setRange('7', this)">7D</button>
+          <button class="chart-btn" onclick="setRange('30', this)">30D</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="priceChart"></canvas>
+      </div>
+    </div>
+
+    <!-- TOP MOVERS -->
+    <div class="movers-box">
+      <div class="section-title">
+        Top Movers 24h
+        <span style="color:var(--accent);font-size:11px" id="movers-updated">--</span>
+      </div>
+      <div id="movers-list"></div>
+    </div>
+
+  </div>
+
+  <!-- TABLE -->
+  <div class="table-box">
+    <div class="table-header">
+      <div class="section-title" style="margin:0;border:none;padding:0">
+        Mercado — Top 20 Criptomoedas
+      </div>
+      <div style="font-size:10px;color:var(--muted)" id="table-updated">Atualizando...</div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Moeda</th>
+          <th>Preço (USD)</th>
+          <th>1h %</th>
+          <th>24h %</th>
+          <th>7d %</th>
+          <th>Market Cap</th>
+          <th>Volume 24h</th>
+        </tr>
+      </thead>
+      <tbody id="coin-table"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<footer>
+  <div class="f-item"><div class="fdot green"></div>CoinGecko API · Dados ao vivo</div>
+  <div class="f-item"><div class="fdot green"></div>Atualiza a cada 60s</div>
+  <div>CRIADO POR <span class="creator">FELIPE FERREIRA</span> · CRYPTOWATCH © 2026</div>
+</footer>
+
+<script>
+// ========================
+// CLOCK
+// ========================
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('pt-BR', {hour12:false});
+}, 1000);
+
+// ========================
+// FORMAT
+// ========================
+function fmt(n) {
+  if (!n) return '--';
+  if (n >= 1e12) return '$' + (n/1e12).toFixed(2) + 'T';
+  if (n >= 1e9)  return '$' + (n/1e9).toFixed(2) + 'B';
+  if (n >= 1e6)  return '$' + (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3)  return '$' + n.toLocaleString('en-US', {maximumFractionDigits:2});
+  if (n >= 1)    return '$' + n.toFixed(4);
+  return '$' + n.toFixed(6);
+}
+
+function fmtPct(n) {
+  if (n === null || n === undefined) return '--';
+  const sign = n >= 0 ? '+' : '';
+  return sign + n.toFixed(2) + '%';
+}
+
+function pctClass(n) { return n >= 0 ? 'up' : 'down'; }
+
+// ========================
+// CHART
+// ========================
+let chart = null;
+let selectedCoinId = 'bitcoin';
+let selectedCoinName = 'BITCOIN';
+let currentRange = '1';
+
+function initChart() {
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [{
+      data: [],
+      borderColor: '#f0b429',
+      borderWidth: 2,
+      fill: true,
+      backgroundColor: (ctx) => {
+        const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 200);
+        g.addColorStop(0, 'rgba(240,180,41,0.2)');
+        g.addColorStop(1, 'rgba(240,180,41,0)');
+        return g;
+      },
+      pointRadius: 0,
+      tension: 0.4
+    }]},
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        mode: 'index', intersect: false,
+        callbacks: {
+          label: ctx => ' $' + ctx.parsed.y.toLocaleString('en-US', {maximumFractionDigits:2})
+        },
+        backgroundColor: '#0d1a26',
+        borderColor: '#142030',
+        borderWidth: 1,
+        titleColor: '#a0bcd0',
+        bodyColor: '#f0b429',
+        titleFont: { family: 'IBM Plex Mono', size: 10 },
+        bodyFont: { family: 'IBM Plex Mono', size: 12 }
+      }},
+      scales: {
+        x: { display: false },
+        y: {
+          grid: { color: 'rgba(20,32,48,0.8)' },
+          ticks: {
+            color: '#2a4a60', font: { family: 'IBM Plex Mono', size: 10 },
+            callback: v => '$' + v.toLocaleString('en-US', {maximumFractionDigits:0})
+          }
+        }
+      }
+    }
+  });
+}
+
+async function loadChart(coinId, days) {
+  try {
+    const url = `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    const prices = data.prices || [];
+
+    const labels = prices.map(p => {
+      const d = new Date(p[0]);
+      return days === '1'
+        ? d.toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})
+        : d.toLocaleDateString('pt-BR', {day:'2-digit',month:'2-digit'});
+    });
+    const values = prices.map(p => p[1]);
+
+    const isUp = values[values.length-1] >= values[0];
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = values;
+    chart.data.datasets[0].borderColor = isUp ? '#00e5a0' : '#ff3b5c';
+    chart.data.datasets[0].backgroundColor = (ctx) => {
+      const g = ctx.chart.ctx.createLinearGradient(0,0,0,200);
+      g.addColorStop(0, isUp ? 'rgba(0,229,160,0.2)' : 'rgba(255,59,92,0.2)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      return g;
+    };
+    chart.update('none');
+  } catch(e) {
+    console.error('Chart error:', e);
+  }
+}
+
+function setRange(days, btn) {
+  currentRange = days;
+  document.querySelectorAll('.chart-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  loadChart(selectedCoinId, days);
+}
+
+// ========================
+// MAIN DATA
+// ========================
+let allCoins = [];
+
+async function loadCoins() {
+  try {
+    const url = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=20&page=1&sparkline=false&price_change_percentage=1h,24h,7d';
+    const res = await fetch(url);
+    allCoins = await res.json();
+    renderAll();
+    document.getElementById('table-updated').textContent =
+      'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
+  } catch(e) {
+    console.error('CoinGecko error:', e);
+    document.getElementById('table-updated').textContent = 'Erro ao carregar dados';
+  }
+}
+
+async function loadGlobal() {
+  try {
+    const res = await fetch('https://api.coingecko.com/api/v3/global');
+    const { data } = await res.json();
+    document.getElementById('mkt-cap').textContent =
+      '$' + (data.total_market_cap.usd / 1e12).toFixed(2) + 'T';
+    document.getElementById('mkt-vol').textContent =
+      '$' + (data.total_volume.usd / 1e9).toFixed(0) + 'B';
+    document.getElementById('btc-dom').textContent =
+      data.market_cap_percentage.btc.toFixed(1) + '%';
+    const chg = data.market_cap_change_percentage_24h_usd;
+    const el = document.getElementById('mkt-change');
+    el.textContent = fmtPct(chg);
+    el.className = 'mpill-val ' + pctClass(chg);
+  } catch(e) {}
+}
+
+function renderAll() {
+  renderTopCards();
+  renderTicker();
+  renderMovers();
+  renderTable();
+}
+
+function renderTopCards() {
+  const top6 = allCoins.slice(0, 6);
+  document.getElementById('top-cards').innerHTML = top6.map(c => `
+    <div class="coin-card ${c.id === selectedCoinId ? 'selected' : ''}"
+         onclick="selectCoin('${c.id}', '${c.symbol.toUpperCase()}')">
+      <div class="cc-top">
+        <img class="cc-icon" src="${c.image}" alt="${c.symbol}" onerror="this.style.display='none'">
+        <div>
+          <div class="cc-symbol">${c.symbol.toUpperCase()}</div>
+          <div class="cc-name">${c.name}</div>
+        </div>
+      </div>
+      <div class="cc-price">${fmt(c.current_price)}</div>
+      <div class="cc-change ${pctClass(c.price_change_percentage_24h)}">
+        ${c.price_change_percentage_24h >= 0 ? '▲' : '▼'}
+        ${Math.abs(c.price_change_percentage_24h || 0).toFixed(2)}%
+      </div>
+      <div class="cc-mcap">MCap: ${fmt(c.market_cap)}</div>
+    </div>
+  `).join('');
+}
+
+function renderTicker() {
+  const html = [...allCoins, ...allCoins].map(c => `
+    <span class="tick-item">
+      <span class="tick-name">${c.symbol.toUpperCase()}</span>
+      <span class="tick-price">${fmt(c.current_price)}</span>
+      <span class="tick-change ${pctClass(c.price_change_percentage_24h)}">
+        ${fmtPct(c.price_change_percentage_24h)}
+      </span>
+    </span>
+  `).join('');
+  document.getElementById('ticker').innerHTML = html;
+}
+
+function renderMovers() {
+  const sorted = [...allCoins].sort((a,b) =>
+    Math.abs(b.price_change_percentage_24h||0) - Math.abs(a.price_change_percentage_24h||0)
+  ).slice(0, 8);
+
+  document.getElementById('movers-list').innerHTML = sorted.map(c => `
+    <div class="mover-item" onclick="selectCoin('${c.id}', '${c.symbol.toUpperCase()}')">
+      <div class="mover-left">
+        <img class="mover-icon" src="${c.image}" alt="" onerror="this.style.display='none'">
+        <div>
+          <div class="mover-sym">${c.symbol.toUpperCase()}</div>
+          <div class="mover-name">${c.name}</div>
+        </div>
+      </div>
+      <div class="mover-right">
+        <div class="mover-price">${fmt(c.current_price)}</div>
+        <div class="mover-change ${pctClass(c.price_change_percentage_24h)}">
+          ${fmtPct(c.price_change_percentage_24h)}
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('movers-updated').textContent =
+    new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'});
+}
+
+function renderTable() {
+  document.getElementById('coin-table').innerHTML = allCoins.map((c, i) => `
+    <tr onclick="selectCoin('${c.id}', '${c.symbol.toUpperCase()}')" style="cursor:pointer">
+      <td class="td-rank">${i+1}</td>
+      <td>
+        <div class="td-coin">
+          <img class="td-icon" src="${c.image}" alt="" onerror="this.style.display='none'">
+          <div>
+            <div class="td-sym">${c.symbol.toUpperCase()}</div>
+            <div class="td-name">${c.name}</div>
+          </div>
+        </div>
+      </td>
+      <td style="color:#fff;font-weight:700">${fmt(c.current_price)}</td>
+      <td class="${pctClass(c.price_change_percentage_1h_in_currency)}">${fmtPct(c.price_change_percentage_1h_in_currency)}</td>
+      <td class="${pctClass(c.price_change_percentage_24h)}">${fmtPct(c.price_change_percentage_24h)}</td>
+      <td class="${pctClass(c.price_change_percentage_7d_in_currency)}">${fmtPct(c.price_change_percentage_7d_in_currency)}</td>
+      <td>${fmt(c.market_cap)}</td>
+      <td>${fmt(c.total_volume)}</td>
+    </tr>
+  `).join('');
+}
+
+function selectCoin(id, symbol) {
+  selectedCoinId = id;
+  selectedCoinName = symbol;
+  document.getElementById('chart-coin-name').textContent = symbol;
+  const coin = allCoins.find(c => c.id === id);
+  if (coin) {
+    document.getElementById('chart-coin-price').textContent = fmt(coin.current_price);
+  }
+  loadChart(id, currentRange);
+  renderTopCards();
+}
+
+// ========================
+// INIT
+// ========================
+initChart();
+loadCoins();
+loadGlobal();
+loadChart('bitcoin', '1');
+
+setInterval(() => { loadCoins(); loadGlobal(); }, 60000);
+</script>
+</body>
+</html>
